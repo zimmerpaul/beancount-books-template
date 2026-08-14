@@ -1,0 +1,120 @@
+{% set d = extension.report_data() %}
+
+<style>
+  .qb-controls {
+    display: flex;
+    gap: 1.5em;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 1em;
+  }
+  .qb-controls .qb-group { display: flex; gap: 0.4em; align-items: center; }
+  .qb-controls a {
+    padding: 2px 8px;
+    border-radius: 3px;
+    border: 1px solid var(--border, #ddd);
+    text-decoration: none;
+  }
+  .qb-controls a.active {
+    background: var(--summary-background-dark, #d0e0f0);
+    font-weight: 600;
+  }
+  table.qb-pnl {
+    border-collapse: collapse;
+    font-size: 0.9em;
+    white-space: nowrap;
+  }
+  table.qb-pnl th, table.qb-pnl td {
+    padding: 3px 8px;
+    border-bottom: 1px solid var(--table-border, #eee);
+  }
+  table.qb-pnl td.num { text-align: right; font-family: var(--font-family-monospaced, monospace); }
+  table.qb-pnl th.num { text-align: right; }
+  table.qb-pnl td.acct { position: sticky; left: 0; background: var(--background, #fff); }
+  table.qb-pnl tr.section > td { font-weight: 700; border-top: 2px solid var(--border-darker, #999); }
+  table.qb-pnl tr.parent > td.acct { font-weight: 600; }
+  table.qb-pnl tr.net > td { font-weight: 700; border-top: 2px double var(--border-darker, #999); }
+  table.qb-pnl td.num a { text-decoration: none; }
+  table.qb-pnl td.num a:hover { text-decoration: underline; }
+  table.qb-pnl td.num .neg { color: var(--budget-negative, #af3d3d); }
+  .qb-scroll { overflow-x: auto; }
+</style>
+
+<div class="qb-controls">
+  <div class="qb-group">
+    <strong>Year:</strong>
+    {% for y in d.years %}
+      <a href="?year={{ y }}&entity={{ d.entity }}"
+         class="{{ 'active' if y == d.year else '' }}">{{ y }}</a>
+    {% endfor %}
+  </div>
+  <div class="qb-group">
+    <strong>Entity:</strong>
+    <a href="?year={{ d.year }}&entity=All"
+       class="{{ 'active' if d.entity == 'All' else '' }}">All</a>
+    {% for e in d.entities %}
+      <a href="?year={{ d.year }}&entity={{ e }}"
+         class="{{ 'active' if e == d.entity else '' }}">{{ e }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% macro cell(value, account, time) %}
+  <td class="num">
+    {% if value != 0 %}
+      <a href="../TxnReview/?account={{ account }}&time={{ time }}"
+         title="{{ account }} — {{ time }}">
+        {%- if value < 0 -%}
+          <span class="neg">({{ "{:,.2f}".format(-value) }})</span>
+        {%- else -%}
+          {{ "{:,.2f}".format(value) }}
+        {%- endif -%}
+      </a>
+    {% endif %}
+  </td>
+{% endmacro %}
+
+{% macro rows(rowlist, section_label) %}
+  {% for row in rowlist %}
+    <tr class="{{ 'section' if row.depth == 0 else ('parent' if row.is_parent else '') }}">
+      <td class="acct" style="padding-left: {{ 0.6 + row.depth * 1.1 }}em">
+        {% if row.depth == 0 %}{{ section_label }}{% else %}{{ row.name }}{% endif %}
+      </td>
+      {% for v in row["values"] %}
+        {{ cell(v, row.account, d.month_links[loop.index0]) }}
+      {% endfor %}
+    </tr>
+  {% endfor %}
+{% endmacro %}
+
+<div class="qb-scroll">
+<table class="qb-pnl">
+  <thead>
+    <tr>
+      <th class="acct"></th>
+      {% for label in d.month_labels %}<th class="num">{{ label }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {{ rows(d.income_rows, "Income") }}
+    {{ rows(d.expense_rows, "Expenses") }}
+    <tr class="net">
+      <td class="acct">Net Income</td>
+      {% for v in d.net %}
+        <td class="num">
+          {%- if v < 0 -%}
+            <span class="neg">({{ "{:,.2f}".format(-v) }})</span>
+          {%- else -%}
+            {{ "{:,.2f}".format(v) }}
+          {%- endif -%}
+        </td>
+      {% endfor %}
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p style="margin-top: 1em; opacity: 0.7; font-size: 0.85em;">
+  Click any amount to review the underlying transactions (sortable list with
+  notes, recategorization, and rule creation). Parent rows include all sub-accounts.
+</p>

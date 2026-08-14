@@ -1,0 +1,20 @@
+config.json
+config.json.bak
+__pycache__/
+*.pyc
+.DS_Store
+_to_delete/
+
+# ledger data (books structure is data, not code)
+books/*.beancount
+joint/books/*.beancount
+!joint/books/main.beancount
+
+# statements / exports / generated reports
+*.xlsx
+qb_export/
+reports/
+review_queue.json
+.gitdata/
+QB Report Archive/
+statements/

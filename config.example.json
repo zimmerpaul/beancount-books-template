@@ -1,0 +1,8 @@
+{
+  "access_url": "https://USER:PASS@bridge.simplefin.org/simplefin",
+  "default_entity": "Personal",
+  "account_map": {
+    "PUT-YOUR-SIMPLEFIN-CHECKING-ID": "Assets:RentalCo:OperatingChecking",
+    "PUT-YOUR-SIMPLEFIN-CARD-ID": "Liabilities:Personal:RewardsCard"
+  }
+}

@@ -1,0 +1,88 @@
+{% set d = extension.report_data() %}
+
+<style>
+  .txr { font-size: 0.92em; }
+  .txr-head { display: flex; align-items: baseline; gap: 1em; flex-wrap: wrap; margin-bottom: .6em; }
+  .txr-head .crumb { color: var(--text-color-lighter, #888); }
+  .txr-head .crumb a { text-decoration: none; }
+  .txr-head .total { margin-left: auto; font-family: var(--font-family-monospaced, monospace); font-weight: 600; }
+  .txr table { border-collapse: collapse; width: 100%; }
+  .txr th, .txr td { padding: 5px 9px; border-bottom: 1px solid var(--table-border, #eee); text-align: left; vertical-align: top; }
+  .txr th { cursor: pointer; user-select: none; white-space: nowrap; background: var(--table-header-background, #fafbfc); }
+  .txr th .arrow { font-size: .8em; }
+  .txr td.num, .txr th.num { text-align: right; font-family: var(--font-family-monospaced, monospace); white-space: nowrap; }
+  .txr td.num .neg { color: var(--budget-negative, #af3d3d); }
+  .txr td.date { white-space: nowrap; font-family: var(--font-family-monospaced, monospace); font-size: .9em; }
+  .txr .payee { font-weight: 600; }
+  .txr .narr { color: var(--text-color-lighter, #888); font-size: .85em; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .txr .cat { font-family: var(--font-family-monospaced, monospace); font-size: .85em; }
+  .txr .cat.uncat { color: var(--budget-negative, #af3d3d); font-weight: 600; }
+  .txr input.catpick { width: 200px; border: 1px solid transparent; border-radius: 4px; padding: 2px 5px;
+    font-family: var(--font-family-monospaced, monospace); font-size: 1em; background: transparent; color: inherit; }
+  .txr input.catpick:hover, .txr input.catpick:focus { border-color: var(--border, #ccc); background: var(--background, #fff); }
+  .txr input.catpick.changed { border-color: #2b6cb0; background: var(--summary-background, #eef3f8); font-weight: 600; }
+  .txr .rule-chip { display: inline-block; background: var(--summary-background, #eef3f8); border: 1px solid var(--border, #d5e0ea); border-radius: 10px; padding: 0 8px; font-size: .8em; font-family: var(--font-family-monospaced, monospace); white-space: nowrap; }
+  .txr .no-rule { color: var(--text-color-lightest, #bbb); }
+  .txr textarea.notes { width: 190px; min-height: 26px; border: 1px solid var(--border, #ddd); border-radius: 4px; padding: 3px 6px; font: inherit; font-size: .88em; resize: vertical; background: var(--background, #fff); color: inherit; }
+  .txr td.cb { text-align: center; }
+  .txr tr.pending { background: var(--warning-background, #fff8e1); }
+  .txr .savebar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 4px; background: var(--background, #fff); border-top: 2px solid var(--border, #ddd); margin-top: .5em; }
+  .txr .savebar .count { font-weight: 600; }
+  .txr button { font: inherit; padding: 6px 14px; border-radius: 5px; border: 1px solid var(--border, #ccc); background: var(--link-color, #3178c6); color: #fff; cursor: pointer; }
+  .txr button:disabled { opacity: .5; cursor: default; }
+  .txr .hint { color: var(--text-color-lighter, #888); font-size: .82em; }
+  .txr .result { margin: .6em 0; padding: 8px 12px; border-radius: 5px; font-size: .88em; display: none; }
+  .txr .result.ok { display: block; background: var(--summary-background, #eef7ee); border: 1px solid #bcd9bc; }
+  .txr .result.err { display: block; background: #fdeaea; border: 1px solid #e2b5b5; }
+  .txr-scroll { overflow-x: auto; }
+</style>
+
+<div class="txr">
+  <div class="txr-head">
+    {% if d.account %}
+      <strong>{{ d.account }}</strong>
+      <span class="crumb">{{ d.time or "all dates" }} &middot;
+        <a href="../../journal/?account={{ d.account }}{% if d.time %}&time={{ d.time }}{% endif %}">open in journal ↗</a></span>
+    {% else %}
+      <strong>All uncategorized</strong>
+      <span class="crumb">{{ d.time or "all dates" }}</span>
+    {% endif %}
+    {% if d.queue_pending %}
+      <span class="crumb">{{ d.queue_pending }} note{{ "s" if d.queue_pending != 1 }} queued for Claude</span>
+    {% endif %}
+    <span class="total">{{ "{:,.2f}".format(d.total) }} USD &middot; {{ d.rows | length }} txns</span>
+  </div>
+
+  <div class="result" id="txr-result"></div>
+
+  <div class="txr-scroll">
+  <table id="txr-tbl">
+    <thead>
+      <tr>
+        <th data-k="date">Date <span class="arrow">▲</span></th>
+        <th data-k="payee">Transaction</th>
+        <th data-k="amt" class="num">Amount</th>
+        <th data-k="src" title="Bank account / card the transaction came from">Source</th>
+        <th data-k="cat">Category</th>
+        <th data-k="rule">Rule</th>
+        <th>Notes</th>
+        <th title="Recategorize this transaction based on the note">Recat</th>
+        <th title="Also create an auto-categorization rule from the note">+Rule</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  </div>
+
+  <div class="savebar">
+    <span class="count" id="txr-count">0 annotations</span>
+    <button id="txr-save" disabled>Save annotations</button>
+    <button id="txr-csv" type="button" style="background: var(--background, #fff); color: inherit;">Download CSV</button>
+    <span class="hint">Edit the Category cell (autocomplete) or type a note — exact categories
+      apply instantly, free text queues for Claude. +Rule derives a payee rule automatically.
+      Greyed checkboxes = multi-leg/history rows: notes and category picks queue for Claude.</span>
+  </div>
+</div>
+
+<datalist id="txr-cats"></datalist>
+<script type="application/json" id="txr-data">{{ {"rows": d.rows, "categories": d.categories} | tojson }}</script>

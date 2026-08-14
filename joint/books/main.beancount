@@ -1,0 +1,15 @@
+;; Joint household books — fed by the shared checking account via SimpleFIN.
+;; A separate ledger from the personal books by design: each partner's own
+;; books show contributions to the household as Expenses:<Entity>:JointExpenses;
+;; THIS ledger shows what the joint money actually buys, and who funded it.
+option "title" "Joint Household"
+option "operating_currency" "USD"
+plugin "beancount.plugins.auto_accounts"
+
+2026-01-01 custom "fava-extension" "fava_pnl_drilldown"
+2026-01-01 custom "fava-extension" "fava_txn_review"
+
+include "feed.beancount"
+;; Optional extras once you have them (git-ignored data files):
+;; include "backfill.beancount"   ; pre-feed history backfilled from statements
+;; include "house.beancount"      ; home, mortgage, escrow on the joint balance sheet

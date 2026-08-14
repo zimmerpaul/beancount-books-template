@@ -1,0 +1,18 @@
+pattern,field,account
+# pattern,field,account — first match wins.
+# field is "payee" or "description" (the bank text SimpleFIN delivers).
+# A bare leaf like "Groceries" expands to Expenses:{entity}:Groceries, where
+# {entity} is the account_map entity of the bank account the txn came from.
+# A full account name (Income:RentalCo:Rents) is used as-is.
+RENT PORTAL FUNDING,description,Income:RentalCo:Rents
+COUNTY TAX COLL,description,Expenses:RentalCo:PropertyTaxes
+INTEREST EARNED,description,Income:{e}:InterestIncome
+TRADER JOE,payee,GroceriesDrugstores
+SAFEWAY,payee,GroceriesDrugstores
+SHELL OIL,payee,AutoExpense
+NETFLIX,payee,DuesSubscriptions
+AMAZON,payee,AmazonPaypal
+USPS,payee,PostageAndDelivery
+HOME DEPOT,payee,RepairMaintenance
+COMCAST,payee,Utilities
+PAYROLL,description,Income:{e}:SalaryIncome

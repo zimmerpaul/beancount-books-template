@@ -1,0 +1,8 @@
+{
+  "_comment": "Copy to joint/config.json. Reuse the access_url from ../config.json AFTER adding the joint checking account to the same SimpleFIN Bridge connection, then run discover to get its account id.",
+  "access_url": "https://USER:PASS@beta-bridge.simplefin.org/simplefin",
+  "default_entity": "Joint",
+  "account_map": {
+    "<account-id-from-discover>": "Assets:Joint:JointChecking"
+  }
+}

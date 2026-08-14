@@ -1,0 +1,11 @@
+pattern,field,account
+# Joint-household rules. Same format as ../rules.csv; default_entity is Joint,
+# so bare leaves expand to Expenses:Joint:<leaf>.
+ZELLE FROM OWNER,description,Income:Joint:Contributions:PartnerA
+ZELLE FROM PARTNER,description,Income:Joint:Contributions:PartnerB
+EXAMPLE BANK MORTG,description,Expenses:Joint:Mortgage
+CITY UTILITIES,payee,Utilities
+GROCERY,payee,Groceries
+NETFLIX,payee,Subscriptions
+HOME DEPOT,payee,HomeMaintenance
+VET CLINIC,payee,Pets
