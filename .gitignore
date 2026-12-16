@@ -1,5 +1,6 @@
 config.json
 config.json.bak
+demo/demo_feed.json
 __pycache__/
 *.pyc
 .DS_Store

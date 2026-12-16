@@ -36,6 +36,26 @@ python3 qb_reports.py --period 2026-07:2026-07 --out reports/qb_2026-07 --format
 ./run_tests.sh    # 32 tests, stdlib unittest
 ```
 
+## Demo mode (kick the tires with zero real data)
+
+```bash
+./demo.sh    # seed ~14 months of synthetic books + a pending "this month" feed
+./run.sh     # browse Fava on the demo books
+./sync.sh    # live: pulls the demo month — rules categorize it, one planted
+             #   duplicate gets flagged '!', a few land in Uncategorized
+```
+
+No SimpleFIN account, no credentials, nothing real. `demo.sh` generates
+deterministic sample data relative to today — re-run it anytime to reset (do it
+the morning you show it off, so "this month" is genuinely this month). The
+planted duplicate and the uncategorized leftovers are the point: resolve them
+on the **Transaction Review** page and you've walked the whole monthly loop —
+sync → auto-categorize → adjudicate the `!` flag → categorize the strays →
+watch the PM clearing account net back to zero. Demo mode is active while
+`config.json` says `"demo": true`; to start your own books, delete
+`config.json` and `books/*.beancount`, then follow
+[Adapting this for your own books](#adapting-this-for-your-own-books).
+
 ## The monthly close
 
 `docs/RECONCILIATION_TASK.md` is the runbook (written to be executed by a
@@ -51,7 +71,8 @@ repo. The rule that matters most: **when a number is off, investigate — never
 
 | File | What it is |
 |---|---|
-| `simplefin_to_beancount.py` | bank feed: `--claim` a SimpleFIN token, `--discover` accounts, then run bare to sync; de-dupes by SimpleFIN id, categorizes via `rules.csv` |
+| `simplefin_to_beancount.py` | bank feed: `--claim` a SimpleFIN token, `--discover` accounts, then run bare to sync; de-dupes by SimpleFIN id, categorizes via `rules.csv`, flags amount+date lookalikes `!`, warns on stale bank links |
+| `demo.sh` + `demo/seed_demo.py` | synthetic demo books (~14 months) plus a staged "this month" feed — rehearse or present the whole workflow with nothing real |
 | `rules.csv` / `joint/rules.csv` | `pattern,field,account` categorization rules; first match wins; bare leaves expand to `Expenses:{entity}:<leaf>` |
 | `pm_statements_to_beancount.py` | parses the property manager's monthly owner-statement workbooks into per-door income/expense entries offsetting a clearing account |
 | `build_full.py` | one-time conversion of the QuickBooks All-Dates journal export into `books/full.beancount` |

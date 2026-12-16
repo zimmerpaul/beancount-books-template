@@ -4,7 +4,10 @@ pattern,field,account
 # A bare leaf like "Groceries" expands to Expenses:{entity}:Groceries, where
 # {entity} is the account_map entity of the bank account the txn came from.
 # A full account name (Income:RentalCo:Rents) is used as-is.
-RENT PORTAL FUNDING,description,Income:RentalCo:Rents
+# PM deposits are NET of fees; they offset the clearing account and the parsed
+# owner statements (pm_<year>.beancount) gross them up into rent + expenses.
+# No property manager? Point this at Income:RentalCo:Rents instead.
+RENT PORTAL FUNDING,description,Assets:RentalCo:PMClearing
 COUNTY TAX COLL,description,Expenses:RentalCo:PropertyTaxes
 INTEREST EARNED,description,Income:{e}:InterestIncome
 TRADER JOE,payee,GroceriesDrugstores
@@ -16,3 +19,18 @@ USPS,payee,PostageAndDelivery
 HOME DEPOT,payee,RepairMaintenance
 COMCAST,payee,Utilities
 PAYROLL,description,Income:{e}:SalaryIncome
+CITY UTILITIES,description,Utilities
+BLUE SHIELD,description,Insurance:Health
+APARTMENT RENTAL,description,RentOrLease
+CHIPOTLE,payee,Meals
+# transfers between your own accounts are NEVER income: each side's feed
+# delivers its own leg, so both legs go to the entity's Transfers account.
+PAYMENT TO REWARDS CARD,description,Equity:{e}:Transfers
+ONLINE PAYMENT RECEIVED,description,Equity:{e}:Transfers
+VANGUARD BUY,description,Assets:Personal:Brokerage
+OWNER DISTRIBUTION,description,Equity:{e}:Distributions
+CLIENT PAYMENT,description,Income:{e}:SideBizIncome
+GITHUB,payee,DuesSubscriptions
+STATE FILING FEE,description,LicensesFees
+ACME INSURANCE,payee,Insurance:Homeowners
+ACME AWNING,payee,RepairMaintenance

@@ -8,7 +8,19 @@ Usage:
                                                               #   setup token into a saved access URL
     python3 simplefin_to_beancount.py --discover              # list your accounts + draft account_map
     python3 simplefin_to_beancount.py                         # sync last 120 days into feed.beancount
-    python3 simplefin_to_beancount.py --demo                  # built-in mock feed (no account needed)
+    python3 simplefin_to_beancount.py --demo                  # mock feed, no account needed: reads
+                                                              #   demo/demo_feed.json (see demo.sh) if
+                                                              #   present, else a tiny built-in sample.
+                                                              #   config.json {"demo": true} implies it.
+
+Guards on every sync:
+  - duplicate guard: a new transaction matching an EXISTING entry's account +
+    amount within 4 days is appended flagged '!' with a dupwarn: note, for a
+    human to adjudicate against the statement (common after a feed repair
+    re-delivers history under new ids). Blind spot: two identical txns arriving
+    in the same batch — eyeball repeated amounts on consecutive days.
+  - staleness warning: a mapped account whose balance-date is >5 days old has
+    probably lost its bank link — repair it at bridge.simplefin.org.
 
 Config (config.json):
     {
@@ -115,6 +127,40 @@ def existing_ids():
             ids.add(line.split('"')[1])
     return ids
 
+# ---- duplicate guard: index every (account, amount) posting in the ledger ----
+import glob as _glob
+from datetime import date as _date
+_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) [*!] ")
+_POST_RE = re.compile(r"^\s{2,}(\S+)\s+(-?\d[\d,]*\.\d{2}) USD\b")
+
+def ledger_posting_index():
+    """(account, '<amount>.2f') -> [dates] across every books/*.beancount file."""
+    idx, cur = {}, None
+    for p in sorted(_glob.glob(os.path.join(os.path.dirname(FEED), "*.beancount"))):
+        for line in open(p):
+            m = _DATE_RE.match(line)
+            if m:
+                cur = m.group(1); continue
+            pm = _POST_RE.match(line)
+            if pm and cur:
+                idx.setdefault((pm.group(1), pm.group(2).replace(",", "")), []).append(cur)
+    return idx
+
+def dup_candidates(idx, account, amount, date_s, tol_days=4):
+    """Existing posting dates with the same account+amount within tol_days."""
+    try:
+        d0 = _date.fromisoformat(date_s)
+    except ValueError:
+        return []
+    out = []
+    for x in idx.get((account, f"{amount:.2f}"), []):
+        try:
+            if abs((_date.fromisoformat(x) - d0).days) <= tol_days:
+                out.append(x)
+        except ValueError:
+            pass
+    return out
+
 def q(s): return str(s or "").replace('"', "'").strip()
 
 def save_config(cfg): json.dump(cfg, open(CONFIG, "w"), indent=2)
@@ -205,9 +251,13 @@ def main():
         if not cfg.get("access_url"): print("Run --claim <token> first (or add access_url to config.json).", file=sys.stderr); sys.exit(1)
         do_discover(cfg); return
 
-    demo = "--demo" in sys.argv
+    demo = "--demo" in sys.argv or cfg.get("demo") is True
     if demo:
-        data = MOCK
+        demo_feed = os.path.join(HERE, "demo", "demo_feed.json")
+        if os.path.exists(demo_feed):
+            data = json.load(open(demo_feed))   # staged by demo/seed_demo.py (./demo.sh)
+        else:
+            data = MOCK
         cfg.setdefault("account_map", {"acc_chk": "Assets:RentalCo:OperatingChecking",
                                        "acc_cc": "Liabilities:Personal:RewardsCard"})
         cfg.setdefault("default_entity", "Personal")
@@ -221,7 +271,14 @@ def main():
     dent = cfg.get("default_entity", "Personal")
     seen = existing_ids()
     os.makedirs(os.path.dirname(FEED), exist_ok=True)
-    new = []
+    idx = ledger_posting_index()
+    new, dups, stale = [], [], []
+    now_ts = time.time()
+    for a in data.get("accounts", []):
+        bd = a.get("balance-date")
+        if a["id"] in amap and bd and now_ts - int(bd) > 5 * 86400:
+            stale.append(f'{a.get("name", "?")} ({amap[a["id"]]}): balance-date is '
+                         f'{int((now_ts - int(bd)) / 86400)} days old')
     for a in data.get("accounts", []):
         if cfg.get("only_mapped") and a["id"] not in amap:
             print(f"  (skipping unmapped account: {a.get('name','?')} — add it to account_map to track it)")
@@ -235,8 +292,17 @@ def main():
             payee = q(t.get("payee") or t.get("description"))
             desc = q(t.get("description"))
             cat = expand(categorize(payee, desc, rules), bank_entity)
-            blk = [f'{fmt_date(t["posted"])} * "{payee}" "{desc[:70]}"',
+            d_s = fmt_date(t["posted"])
+            flag, meta = "*", []
+            cands = dup_candidates(idx, bank_acct, amt, d_s)
+            if cands:
+                flag = "!"
+                meta = [f'  dupwarn: "possible duplicate of {cands[0]} (same account+amount '
+                        f'within 4 days) — verify against the statement, then fix flag"']
+                dups.append(f"{d_s}  {amt:>10.2f}  {payee[:32]:32}  ~ existing {', '.join(cands)}")
+            blk = [f'{d_s} {flag} "{payee}" "{desc[:70]}"',
                    f'  sfid: "{t["id"]}"',
+                   *meta,
                    f'  {bank_acct:50} {amt:>12.2f} USD',
                    f'  {cat}']
             new.append("\n".join(blk))
@@ -247,6 +313,17 @@ def main():
             f.write("\n\n".join(new) + "\n\n")
     print(f"Sync complete: {len(new)} new transactions appended to {os.path.relpath(FEED, HERE)}")
     if not new: print("(all transactions already present — de-duplicated by sfid)")
+    if dups:
+        print(f"\nPOSSIBLE DUPLICATES — {len(dups)} flagged '!' (same account+amount within 4 days"
+              " of an existing entry):")
+        for s in dups: print("  " + s)
+        print("  Adjudicate against the statement: two genuine charges -> keep both;"
+              " a re-delivery -> remove one copy. Then change ! back to *.")
+    if stale:
+        print("\nSTALE CONNECTIONS (no fresh data — the bank link likely needs repair):")
+        for s in stale: print("  " + s)
+        print("  Fix: log in at bridge.simplefin.org, 'repair' (don't delete) the connection, re-run"
+              " — and backfill any gap from the PDF statement meanwhile.")
 
 # built-in mock for --demo (spec-compliant SimpleFIN shape)
 MOCK = {"errors": [], "accounts": [
